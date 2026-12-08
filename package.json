@@ -1,0 +1,11 @@
+{
+  "name": "pocket-ai-terminal-vercel",
+  "version": "1.0.0",
+  "description": "Pocket Option AI Trading Terminal adapted for Vercel Serverless",
+  "scripts": {
+    "dev": "vercel dev"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

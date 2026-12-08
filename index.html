@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PocketAI Terminal — Аналитический терминал реального времени</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color: #0b0e14;
+            color: #e2e8f0;
+            font-family: 'Inter', sans-serif;
+        }
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .glass-panel {
+            background: rgba(19, 24, 36, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(56, 70, 99, 0.4);
+        }
+        .pulse-dot {
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(1.2); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Top Navigation & Live Server Clock -->
+    <header class="glass-panel border-b border-slate-800 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-lg bg-gradient-to-tr from-blue-600 to-cyan-400 flex items-center justify-center font-bold text-slate-950 text-lg">
+                AI
+            </div>
+            <div>
+                <h1 class="font-bold text-lg tracking-tight text-white flex items-center gap-2">
+                    POCKET OPTION <span class="text-cyan-400">AI TERMINAL</span>
+                </h1>
+                <p class="text-xs text-slate-400">Нейросетевой технический анализ котировок в реальном времени</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-6">
+            <!-- Live Feed Status -->
+            <div class="flex items-center gap-2 bg-slate-900/90 px-3 py-1.5 rounded-full border border-slate-700/70">
+                <span id="ws-indicator" class="w-2.5 h-2.5 rounded-full bg-emerald-400 pulse-dot"></span>
+                <span id="ws-status-text" class="text-xs font-medium text-emerald-400">LIVE FEED: ACTIVE</span>
+            </div>
+
+            <!-- Synchronized UTC / Server Time -->
+            <div class="text-right">
+                <div class="text-[11px] uppercase tracking-wider text-slate-400">Точное время сервера (UTC / MSK)</div>
+                <div class="mono text-sm font-semibold text-white">
+                    <span id="utc-clock">--:--:--</span> <span class="text-slate-500">|</span> <span id="msk-clock" class="text-cyan-400">--:--:--</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 max-w-[1600px] w-full mx-auto">
+
+        <!-- Left Sidebar: Terminal Settings -->
+        <aside class="lg:col-span-3 flex flex-col gap-5">
+            <div class="glass-panel rounded-xl p-5 flex flex-col gap-4">
+                <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300 border-b border-slate-800 pb-2">
+                    Настройки терминала
+                </h2>
+
+                <!-- Asset Selector -->
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1.5">Валютная пара / Актив</label>
+                    <select id="pair-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500">
+                        <option value="EUR/USD">EUR/USD (Euro / US Dollar)</option>
+                        <option value="GBP/USD">GBP/USD (British Pound / USD)</option>
+                        <option value="USD/JPY">USD/JPY (US Dollar / Japanese Yen)</option>
+                        <option value="AUD/CAD">AUD/CAD (Australian / Canadian Dollar)</option>
+                        <option value="EUR/JPY">EUR/JPY (Euro / Japanese Yen)</option>
+                        <option value="GBP/JPY">GBP/JPY (British Pound / Yen)</option>
+                        <option value="USD/CHF">USD/CHF (US Dollar / Swiss Franc)</option>
+                        <option value="BTC/USD">BTC/USD (Bitcoin / US Dollar)</option>
+                    </select>
+                </div>
+
+                <!-- Expiration Time (1 to 60 min) -->
+                <div>
+                    <div class="flex justify-between items-center mb-1.5">
+                        <label class="text-xs text-slate-400">Время экспирации (мин)</label>
+                        <span id="exp-display" class="mono text-sm font-bold text-cyan-400 bg-cyan-950/60 px-2 py-0.5 rounded border border-cyan-800/50">5 мин</span>
+                    </div>
+                    <input type="range" id="exp-slider" min="1" max="60" value="5" class="w-full accent-cyan-400 cursor-pointer">
+                    <div class="grid grid-cols-5 gap-1.5 mt-2">
+                        <button type="button" onclick="setExpiration(1)" class="exp-btn bg-slate-800 hover:bg-slate-700 text-xs py-1 rounded text-slate-300">1м</button>
+                        <button type="button" onclick="setExpiration(3)" class="exp-btn bg-slate-800 hover:bg-slate-700 text-xs py-1 rounded text-slate-300">3м</button>
+                        <button type="button" onclick="setExpiration(5)" class="exp-btn bg-cyan-600/30 border border-cyan-500/50 text-xs py-1 rounded text-cyan-300 font-semibold">5м</button>
+                        <button type="button" onclick="setExpiration(15)" class="exp-btn bg-slate-800 hover:bg-slate-700 text-xs py-1 rounded text-slate-300">15м</button>
+                        <button type="button" onclick="setExpiration(60)" class="exp-btn bg-slate-800 hover:bg-slate-700 text-xs py-1 rounded text-slate-300">60м</button>
+                    </div>
+                </div>
+
+                <!-- Strategy / AI Sensitivity -->
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1.5">Модель ИИ анализа</label>
+                    <select id="strategy-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+                        <option value="balanced">Balanced (EMA + RSI + Bollinger)</option>
+                        <option value="scalping">Turbo Scalping (Импульс + MACD)</option>
+                        <option value="conservative">Conservative (Строгий фильтр тренда)</option>
+                    </select>
+                </div>
+
+                <!-- Min Confidence Threshold -->
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label class="text-xs text-slate-400">Мин. точность сигнала</label>
+                        <span id="conf-display" class="mono text-xs font-semibold text-slate-200">72%</span>
+                    </div>
+                    <input type="range" id="conf-slider" min="60" max="92" value="72" class="w-full accent-cyan-400 cursor-pointer">
+                </div>
+
+                <!-- Manual Trigger Button -->
+                <button id="analyze-btn" onclick="requestAIAnalysis(true)" class="mt-2 w-full py-3 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold text-sm tracking-wide shadow-lg shadow-cyan-500/20 transition-all cursor-pointer">
+                    ЗАПУСТИТЬ ИИ-СКАНЕР
+                </button>
+            </div>
+
+            <!-- Live Indicators Panel -->
+            <div class="glass-panel rounded-xl p-5 flex flex-col gap-3">
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Технические метрики (Live)</h3>
+                <div class="flex justify-between items-center text-sm border-b border-slate-800/80 pb-2">
+                    <span class="text-slate-400">RSI (14)</span>
+                    <span id="ind-rsi" class="mono font-semibold text-white">--</span>
+                </div>
+                <div class="flex justify-between items-center text-sm border-b border-slate-800/80 pb-2">
+                    <span class="text-slate-400">EMA (9 / 21)</span>
+                    <span id="ind-ema" class="mono font-semibold text-white">--</span>
+                </div>
+                <div class="flex justify-between items-center text-sm border-b border-slate-800/80 pb-2">
+                    <span class="text-slate-400">MACD Гистограмма</span>
+                    <span id="ind-macd" class="mono font-semibold text-white">--</span>
+                </div>
+                <div class="flex justify-between items-center text-sm">
+                    <span class="text-slate-400">Волатильность (ATR)</span>
+                    <span id="ind-atr" class="mono font-semibold text-white">--</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Center: Real-time Chart -->
+        <section class="lg:col-span-6 flex flex-col gap-5">
+            <div class="glass-panel rounded-xl p-4 flex flex-col flex-1 min-h-[460px]">
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-800">
+                    <div class="flex items-center gap-3">
+                        <span id="chart-pair-title" class="text-xl font-bold text-white">EUR/USD</span>
+                        <span id="live-price-badge" class="mono text-lg font-bold px-2.5 py-0.5 rounded bg-slate-800 text-cyan-400">0.00000</span>
+                        <span id="price-change-pct" class="mono text-xs font-medium text-emerald-400">+0.00%</span>
+                    </div>
+                    <div class="text-xs text-slate-400">
+                        Источник котировок: <span id="feed-source" class="text-slate-200 font-medium">Real-Time Market Stream</span>
+                    </div>
+                </div>
+                <div id="tv-chart" class="w-full flex-1 rounded-lg overflow-hidden"></div>
+            </div>
+        </section>
+
+        <!-- Right Sidebar: AI Signal Output & History -->
+        <aside class="lg:col-span-3 flex flex-col gap-5">
+            <!-- Active AI Signal Card -->
+            <div class="glass-panel rounded-xl p-5 flex flex-col gap-4 relative overflow-hidden">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300">Сигнал ИИ</h2>
+                    <span id="signal-timestamp" class="mono text-xs text-slate-400">--:--:--</span>
+                </div>
+
+                <div id="signal-box" class="rounded-xl p-5 bg-slate-900/90 border border-slate-700/80 text-center flex flex-col items-center justify-center min-h-[170px] transition-all">
+                    <div id="signal-direction" class="text-2xl font-extrabold tracking-wider text-slate-400">
+                        ОЖИДАНИЕ...
+                    </div>
+                    <div id="signal-subtitle" class="text-xs text-slate-400 mt-1">
+                        Нажмите «Запустить ИИ-сканер» или дождитесь авто-сигнала
+                    </div>
+
+                    <div id="signal-meta" class="hidden w-full mt-4 pt-3 border-t border-slate-800 grid grid-cols-2 gap-2 text-left">
+                        <div>
+                            <div class="text-[10px] uppercase text-slate-500">Экспирация</div>
+                            <div id="sig-exp" class="mono text-sm font-bold text-white">5 мин</div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] uppercase text-slate-500">Вероятность ИИ</div>
+                            <div id="sig-prob" class="mono text-sm font-bold text-cyan-400">84%</div>
+                        </div>
+                        <div class="col-span-2 mt-1">
+                            <div class="text-[10px] uppercase text-slate-500">Точка входа</div>
+                            <div id="sig-entry" class="mono text-sm font-semibold text-slate-200">1.08452</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- AI Reasoning Explanation -->
+                <div class="bg-slate-900/60 rounded-lg p-3 border border-slate-800/80">
+                    <div class="text-[11px] font-semibold uppercase text-slate-400 mb-1">Обоснование нейросети:</div>
+                    <p id="ai-reasoning" class="text-xs text-slate-300 leading-relaxed">
+                        Сбор тиковых данных и расчет скользящих средних...
+                    </p>
+                </div>
+            </div>
+
+            <!-- Signal Log -->
+            <div class="glass-panel rounded-xl p-5 flex-1 flex flex-col">
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Журнал сигналов</h3>
+                <div id="signal-history" class="flex flex-col gap-2 overflow-y-auto max-h-[240px] pr-1 text-xs">
+                    <div class="text-slate-500 text-center py-4">История сигналов пуста</div>
+                </div>
+            </div>
+        </aside>
+
+    </main>
+
+    <script src="/app.js"></script>
+</body>
+</html>
